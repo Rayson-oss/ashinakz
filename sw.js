@@ -1,3 +1,42 @@
+// Opens the app without the internet, and shows its reminders.
+const STORE = "ashinakz-app", HOME = self.registration.scope, KEEP = ["icon-180.png", "manifest.webmanifest"].map((f) => new URL(f, HOME).href);
+const parts = (html) => [...new Set(html.match(/v\d-[0-9a-f]{10}\.bin/g) || [])].map((f) => new URL(f, HOME).href);
+
+// The page is stored last, after everything it needs, so a half-finished download is never opened.
+let busy;
+const update = () => (busy ??= refresh().catch(() => false).finally(() => (busy = null)));
+async function refresh() {
+  const store = await caches.open(STORE), old = await store.match(HOME);
+  const res = await fetch(HOME, { cache: "no-cache" });
+  if (!res.ok || res.redirected) return false;
+  const html = await res.clone().text(), need = [...parts(html), ...KEEP];
+  if (!/<\/html>\s*$/i.test(html) || need.length === KEEP.length) return false;
+  if (old && (await old.text()) === html) {
+    // Nothing new: files of earlier versions can go now that no open page uses them.
+    for (const k of await store.keys()) if (k.url !== HOME && !need.includes(k.url)) await store.delete(k);
+  }
+  for (const u of need) {
+    if (await store.match(u)) continue;
+    const r = await fetch(u);
+    if (!r.ok) return false;
+    await store.put(u, r);
+  }
+  await store.put(HOME, res);
+  return true;
+}
+
+self.addEventListener("message", (e) => { if (e.data === "keep") e.waitUntil(update().then((ok) => e.source?.postMessage({ kept: ok }))); });
+
+self.addEventListener("fetch", (e) => {
+  const u = new URL(e.request.url), page = HOME === u.origin + u.pathname || u.pathname === new URL("index.html", HOME).pathname;
+  if (e.request.method !== "GET" || !u.href.startsWith(HOME)) return;
+  if (e.request.mode === "navigate" ? !page : !(u.pathname.endsWith(".bin") || KEEP.includes(u.href))) return;
+  e.respondWith((async () => {
+    const kept = await caches.open(STORE).then((s) => s.match(page ? HOME : u.href)).catch(() => null);
+    return kept || fetch(e.request);
+  })());
+});
+
 // Reminders. The server only says "this moment"; what to do is read here, on the phone.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
