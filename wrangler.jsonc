@@ -1,0 +1,10 @@
+{
+  // Reminder server for the app. It runs on Cloudflare's free plan.
+  "name": "ashinakz",
+  "main": "server/push.js",
+  "compatibility_date": "2026-07-01",
+  "workers_dev": true,
+  "vars": { "APP": "https://rayson-oss.github.io" },
+  "durable_objects": { "bindings": [{ "name": "REMINDERS", "class_name": "Reminders" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Reminders"] }]
+}
